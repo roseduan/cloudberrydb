@@ -6151,7 +6151,7 @@ CTranslatorExprToDXL::PdxlnCTAS(CExpression *pexpr,
 //
 //	@doc:
 //		Return the direct dispatch info spec for the possible values of the distribution
-//		key in a DML insert statement. Returns NULL if values are not constant.
+//		key in a DML statement. Returns NULL if values are not constant.
 //
 //---------------------------------------------------------------------------
 CDXLDirectDispatchInfo *
@@ -6164,12 +6164,14 @@ CTranslatorExprToDXL::GetDXLDirectDispatchInfo(CExpression *pexprDML)
 	const CColumnDescriptorArray *pdrgpcoldescDist =
 		ptabdesc->PdrgpcoldescDist();
 	if ((CLogicalDML::EdmlInsert != popDML->Edmlop() &&
-		 CLogicalDML::EdmlDelete != popDML->Edmlop()) ||
+		 CLogicalDML::EdmlDelete != popDML->Edmlop() &&
+		 (CLogicalDML::EdmlUpdate != popDML->Edmlop() || popDML->FSplit())) ||
 		IMDRelation::EreldistrHash != ptabdesc->GetRelDistribution() ||
 		1 < pdrgpcoldescDist->Size())
 	{
-		// directed dispatch only supported for insert and delete statements
-		// on hash-distributed tables with a single distribution column
+		// directed dispatch only supported for insert, delete and in-place
+		// update statements on hash-distributed tables with a single
+		// distribution column. A split update may move rows to other segments.
 
 		return nullptr;
 	}

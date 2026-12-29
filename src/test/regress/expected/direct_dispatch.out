@@ -144,6 +144,40 @@ INFO:  (slice 1) Dispatch command to ALL contents: 0 1 2
 ------+------+-------
 (0 rows)
 
+-- Single-row update of an AO table whose distribution key follows a dropped column
+create table direct_test_ao (x int, key int, value int) with (appendonly=true) distributed by (key);
+INFO:  Distributed transaction command 'Distributed Prepare' to ALL contents: 0 1 2
+INFO:  Distributed transaction command 'Distributed Commit Prepared' to ALL contents: 0 1 2
+alter table direct_test_ao drop column x;
+INFO:  Distributed transaction command 'Distributed Prepare' to ALL contents: 0 1 2
+INFO:  Distributed transaction command 'Distributed Commit Prepared' to ALL contents: 0 1 2
+insert into direct_test_ao select i, i from generate_series(1, 10) i;
+INFO:  (slice 0) Dispatch command to ALL contents: 0 1 2
+INFO:  (slice 1) Dispatch command to SINGLE content
+INFO:  Distributed transaction command 'Distributed Prepare' to ALL contents: 0 1 2
+INFO:  Distributed transaction command 'Distributed Commit Prepared' to ALL contents: 0 1 2
+-- DO direct dispatch
+update direct_test_ao set value = -1 where key = 2;
+INFO:  (slice 0) Dispatch command to SINGLE content
+INFO:  Distributed transaction command 'Distributed Commit (one-phase)' to SINGLE content
+-- the distribution key changes, so the row may move: no direct dispatch
+update direct_test_ao set key = 20 where key = 3;
+INFO:  (slice 0) Dispatch command to ALL contents: 0 1 2
+INFO:  (slice 1) Dispatch command to SINGLE content
+INFO:  Distributed transaction command 'Distributed Prepare' to ALL contents: 0 1 2
+INFO:  Distributed transaction command 'Distributed Commit Prepared' to ALL contents: 0 1 2
+-- verify
+select * from direct_test_ao where value = -1 or key = 20 order by key;
+INFO:  (slice 1) Dispatch command to ALL contents: 0 1 2
+ key | value 
+-----+-------
+   2 |    -1
+  20 |     3
+(2 rows)
+
+drop table direct_test_ao;
+INFO:  Distributed transaction command 'Distributed Prepare' to ALL contents: 0 1 2
+INFO:  Distributed transaction command 'Distributed Commit Prepared' to ALL contents: 0 1 2
 -- expression single-row insert
 -- DO direct dispatch
 insert into direct_test (key, value) values ('123',123123);
@@ -1512,7 +1546,6 @@ INFO:  (slice 0) Dispatch command to SINGLE content
 abort;
 INFO:  Distributed transaction command 'Distributed Abort (No Prepared)' to SINGLE content
 begin;
--- orca does not handle direct dispatch for DELETE or UPDATE now
 update t_hash_partition_1_prt_region1 set r_name = 'CHINA' where r_regionkey=1;
 INFO:  (slice 0) Dispatch command to SINGLE content
 abort;

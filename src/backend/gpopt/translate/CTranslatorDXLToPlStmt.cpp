@@ -286,7 +286,9 @@ CTranslatorDXLToPlStmt::GetPlannedStmtFromDXL(const CDXLNode *dxlnode,
 		}
 	}
 
-	if ((CMD_INSERT == m_cmd_type || CMD_DELETE == m_cmd_type) &&
+	if ((CMD_INSERT == m_cmd_type ||
+		 CMD_UPDATE == m_cmd_type ||
+		 CMD_DELETE == m_cmd_type) &&
 		planned_stmt->numSlices == 1 &&
 		dxlnode->GetOperator()->GetDXLOperator() == EdxlopPhysicalDML)
 	{

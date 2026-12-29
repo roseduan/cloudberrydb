@@ -99,6 +99,18 @@ delete from direct_test_two_column where key1 = 100 and key2 = 101;
 -- verify
 select * from direct_test_two_column order by key1, key2, value;
 
+-- Single-row update of an AO table whose distribution key follows a dropped column
+create table direct_test_ao (x int, key int, value int) with (appendonly=true) distributed by (key);
+alter table direct_test_ao drop column x;
+insert into direct_test_ao select i, i from generate_series(1, 10) i;
+-- DO direct dispatch
+update direct_test_ao set value = -1 where key = 2;
+-- the distribution key changes, so the row may move: no direct dispatch
+update direct_test_ao set key = 20 where key = 3;
+-- verify
+select * from direct_test_ao where value = -1 or key = 20 order by key;
+drop table direct_test_ao;
+
 -- expression single-row insert
 -- DO direct dispatch
 insert into direct_test (key, value) values ('123',123123);
@@ -543,7 +555,6 @@ update t_hash_partition set r_name = 'CHINA' where r_regionkey=1;
 abort;
 
 begin;
--- orca does not handle direct dispatch for DELETE or UPDATE now
 update t_hash_partition_1_prt_region1 set r_name = 'CHINA' where r_regionkey=1;
 abort;
 
